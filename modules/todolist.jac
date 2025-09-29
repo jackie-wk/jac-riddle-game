@@ -1,40 +1,67 @@
-# A simple To-Do List in Jaclang
+import litellm
 
 node Task {
-    has title : string;
-    has done : bool = false;
+    has string title;
+    has bool done;
 }
 
-
-walker todo_list {
-    can  add_task(title : string) {
-        # spawn here -->   Task(title=title);
+walker TodoList {
+    can add_task(string title) {
+        spawn here --> Task(title=title, done=false);
         report("Task added: " + title);
     }
 
-    def view_tasks {
+    can view_tasks {
+        report("Your To-Do List:");
         with t = here.out_nodes {
             if t::Task {
-                report("- " + t.title + (t.done ? " [✔]" : " [ ]"));
+                report("- " + t.title + (t.done ? " [YES]" : " [ ]"));
             }
         }
     }
 
     can mark_done(string title) {
         with t = here.out_nodes {
-            if t::Task and t.title == title {
+            if t::Task && t.title == title {
                 t.done = true;
                 report("Marked done: " + title);
             }
         }
     }
+
+    # AI suggestion using OpenAI
+    can ai_suggest {
+        # Example prompt: "Suggest 3 tasks for my day based on these tasks..."
+        let prompt = "I have these tasks: ";
+        with t = here.out_nodes {
+            if t::Task {
+                prompt = prompt + t.title + ", ";
+            }
+        }
+        prompt = prompt + "Suggest one more task I should do next.";
+
+        # Call the AI
+        let response = litellm.completion(
+            model="gpt-4o-mini", 
+            prompt=prompt, 
+            max_tokens=50
+        );
+        report("AI Suggestion: " + response.text);
+    }
 }
 
 with entry {
-    spawn -> todo_list;
-    todo_list.add_task("Finish homework");
-    todo_list.add_task("Read Jaclang docs");
-    todo_list.view_tasks;
-    todo_list.mark_done("Finish homework");
-    todo_list.view_tasks;
+    spawn -> TodoList;
+
+    # Add some initial tasks
+    TodoList.add_task("Reading 4-6 AM");
+    TodoList.add_task("Prepare kids & breakfast 6:30-7:30 AM");
+    TodoList.add_task("Morning class 9-11 AM");
+
+    # View tasks
+    TodoList.view_tasks;
+
+    # AI suggests next task automatically
+    TodoList.ai_suggest;
 }
+
